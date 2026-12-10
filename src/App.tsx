@@ -1,46 +1,743 @@
-import React, {useMemo,useState} from 'react';
-import {LayoutDashboard,ClipboardList,Plus,BrainCircuit,TrendingUp,Activity,ShieldCheck,Building2,ChartNoAxesCombined,Folder,Settings,Search,Bell,ChevronRight,ArrowRight,ArrowUpRight,Clock3,FileText,Wallet,Users,CheckCircle2,AlertCircle,Menu,X,Download,CloudUpload,LockKeyhole,Sparkles,Landmark,Gauge,Filter,Eye,MoreHorizontal} from 'lucide-react';
-import {AreaChart,Area,CartesianGrid,XAxis,YAxis,Tooltip,ResponsiveContainer,RadarChart,Radar,PolarGrid,PolarAngleAxis,LineChart,Line,PieChart,Pie,Cell} from 'recharts';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Bell,
+  BellRing,
+  BrainCircuit,
+  Building2,
+  ChartNoAxesCombined,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  FlaskConical,
+  Folder,
+  History,
+  Landmark,
+  LayoutDashboard,
+  LineChart,
+  Menu,
+  Plus,
+  Search,
+  Settings,
+  ShieldCheck,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import {
+  ActiveLoanRecord,
+  AuditLogEntry,
+  ComputedAssessment,
+  DocType,
+  EarlyWarningAlert,
+  HumanDecisionRecord,
+  LoanApplication,
+  NavPage,
+  UploadedDocument,
+} from './types';
+import {
+  SEED_ACTIVE_LOANS,
+  SEED_ALERTS,
+  SEED_APPLICATIONS,
+  SEED_AUDIT_LOGS,
+} from './data/seedData';
+import { assessApplication, formatINR } from './engine/financeEngine';
+import {
+  exportAuditTrailPdf,
+  exportCreditMemoPdf,
+  exportPortfolioReportPdf,
+} from './engine/pdfExport';
+import { ActiveBusinessBar, BrandLogo, EvidenceDialog } from './components/SharedUI';
+import { ApplicationsPage, HomePage, NewApplicationPage } from './pages/HomeAndApplications';
+import {
+  AIEvaluationPage,
+  ExplainableAIPage,
+  FinancialAnalysisPage,
+  GrowthForecastPage,
+  LoanStressTestingPage,
+} from './pages/IntelligencePages';
+import {
+  AuditTrailPage,
+  LenderWorkspacePage,
+  LoanDecisionsPage,
+  PortfolioInsightsPage,
+  ReportsPage,
+  RiskMonitoringPage,
+  SettingsPage,
+} from './pages/RiskAndManagePages';
 
-type P='Home'|'Applications'|'New application'|'Data ingestion'|'AI evaluation'|'Growth forecast'|'Explainable AI'|'Loan decision'|'Lender workspace'|'Insights'|'Reports'|'Settings';
-type AppRow={id:string;name:string;sector:string;amount:string;score:number;status:string;updated:string;risk:string};
-const seed:AppRow[]=[
-{id:'CP-2026-0142',name:"Ravi's Grocery Store",sector:'Retail · Chennai',amount:'₹10,00,000',score:75.5,status:'Under review',updated:'2 hours ago',risk:'Moderate'},
-{id:'CP-2026-0138',name:'FreshMart Retail',sector:'Retail · Coimbatore',amount:'₹7,50,000',score:84,status:'Evaluation completed',updated:'Yesterday',risk:'Low'},
-{id:'CP-2026-0131',name:'GreenBasket Stores',sector:'FMCG · Madurai',amount:'₹12,00,000',score:62,status:'Pending documents',updated:'Dec 4, 2026',risk:'Moderate'},
-{id:'CP-2026-0127',name:'Aarav Textiles',sector:'Manufacturing · Tiruppur',amount:'₹18,00,000',score:43,status:'Needs attention',updated:'Dec 3, 2026',risk:'High'},
-{id:'CP-2026-0119',name:'Urban Brew Cafe',sector:'Food & beverage · Chennai',amount:'₹5,00,000',score:89,status:'Approved recommendation',updated:'Dec 1, 2026',risk:'Low'}];
-const groups=[{label:'WORKSPACE',items:[['Home',LayoutDashboard],['Applications',ClipboardList],['New application',Plus]]},{label:'INTELLIGENCE',items:[['AI evaluation',BrainCircuit],['Growth forecast',TrendingUp],['Explainable AI',Activity],['Loan decision',ShieldCheck]]},{label:'MANAGE',items:[['Lender workspace',Building2],['Insights',ChartNoAxesCombined],['Reports',Folder]]}] as const;
-const trend=[{m:'Jul',v:2.4},{m:'Aug',v:2.7},{m:'Sep',v:2.9},{m:'Oct',v:3.2},{m:'Nov',v:3.6},{m:'Dec',v:4.0}];
-const radar=[{subject:'Growth',score:80},{subject:'Cash flow',score:70},{subject:'Founder',score:90},{subject:'Market',score:60}];
-const factors=[['Revenue velocity',.18,'positive','Consistent month-over-month sales growth'],['Founder experience',.12,'positive','7 years of sector experience'],['Cash flow volatility',-.11,'negative','Uneven weekly operating inflows'],['Repayment discipline',.08,'positive','On-time supplier and utility payments'],['Sector concentration',-.06,'negative','Moderate exposure to seasonal demand']] as const;
-function Status({v}:{v:string}){let c=/completed|approved|low/i.test(v)?'green':/attention|high/i.test(v)?'red':/pending|review|moderate/i.test(v)?'amber':'blue';return <span className={'status '+c}><i/>{v}</span>}
-function Brand(){return <div className="brand"><span className="mark"><i/><i/><i/><i/></span>CrediPulse <b>AI</b></div>}
-function Head({title,desc,action,onAction}:{title:string;desc:string;action?:string;onAction?:()=>void}){return <div className="pagehead"><div><div className="eyebrow">CREDIPULSE AI / WORKSPACE</div><h1>{title}</h1><p>{desc}</p></div>{action&&<button className="primary" onClick={onAction}><Plus size={16}/>{action}</button>}</div>}
-function Metric({label,value,delta,icon:Icon}:{label:string;value:string;delta:string;icon:any}){return <div className="metric"><div className="metrichead">{label}<span><Icon size={17}/></span></div><strong>{value}</strong><small><ArrowUpRight size={13}/>{delta}</small></div>}
-export default function App(){
- const [page,setPage]=useState<P>('Home'),[apps,setApps]=useState(seed),[query,setQuery]=useState(''),[filter,setFilter]=useState('All statuses'),[role,setRole]=useState('Lender'),[toast,setToast]=useState(''),[step,setStep]=useState(1),[name,setName]=useState(''),[sector,setSector]=useState('Retail'),[amount,setAmount]=useState('1000000'),[selected,setSelected]=useState(seed[0]),[mobile,setMobile]=useState(false);
- const notify=(s:string)=>{setToast(s);setTimeout(()=>setToast(''),2400)};
- const go=(p:P)=>{setPage(p);setMobile(false)};
- const shown=useMemo(()=>apps.filter(a=>(a.name.toLowerCase().includes(query.toLowerCase())||a.id.toLowerCase().includes(query.toLowerCase()))&&(filter==='All statuses'||a.status===filter)),[apps,query,filter]);
- const open=(a:AppRow)=>{setSelected(a);go('AI evaluation')};
- const add=()=>{const a={id:'CP-2026-0150',name:name||'New business',sector:sector+' · India',amount:'₹'+Number(amount||0).toLocaleString('en-IN'),score:0,status:'Pending documents',updated:'Just now',risk:'Pending'};setApps([a,...apps]);setSelected(a);notify('Application saved as a draft');go('Applications')};
- const pageView=()=>{
- switch(page){
- case 'Home':return <><Head title="Good evening, Mahathi" desc="Here’s what needs your attention today." action="New application" onAction={()=>go('New application')}/><div className="metrics"><Metric label="Total applications" value={String(apps.length).padStart(2,'0')} delta="+2 this month" icon={ClipboardList}/><Metric label="Awaiting review" value="04" delta="2 need attention" icon={Clock3}/><Metric label="Avg. potential score" value="72.4" delta="+4.8 vs last month" icon={Gauge}/><Metric label="Evaluations completed" value="18" delta="+12% this month" icon={CheckCircle2}/></div><div className="columns"><section className="panel"><div className="sectiontop"><div><label>PICK UP WHERE YOU LEFT OFF</label><h2>Continue your work</h2></div><button className="link" onClick={()=>go('Applications')}>View all <ArrowRight size={14}/></button></div><button className="continue" onClick={()=>open(apps[0])}><span className="business-icon"><Building2/></span><span className="grow"><b>{apps[0].name}</b><small>{apps[0].id} · {apps[0].sector}</small><span className="progress"><i/></span><small>Evaluation in progress · Last opened 2 hours ago</small></span><Status v="Under review"/><ChevronRight/></button><div className="sectiontop recenthead"><h2>Recently accessed</h2><button className="link" onClick={()=>go('Applications')}>See all <ArrowRight size={14}/></button></div>{apps.slice(1,4).map(a=><button className="recent" key={a.id} onClick={()=>open(a)}><span className="fileicon"><FileText/></span><span className="grow"><b>{a.name}</b><small>{a.id} · {a.updated}</small></span><Status v={a.status}/><ChevronRight size={16}/></button>)}</section><div className="stack"><section className="panel"><div className="sectiontop"><h2>Needs your attention</h2><span className="pill">04</span></div>{[['Documents pending','GreenBasket Stores',AlertCircle],['Manual review required','Aarav Textiles',ShieldCheck],['Evaluation incomplete',"Ravi's Grocery Store",BrainCircuit]].map(([a,b,I]:any)=><div className="attention"><I size={17}/><span className="grow"><b>{a}</b><small>{b}</small></span><button className="iconbutton" onClick={()=>go('Lender workspace')}><ArrowRight size={16}/></button></div>)}</section><section className="panel"><h2>Quick actions</h2><button className="quick" onClick={()=>go('New application')}><Plus/> <span className="grow"><b>Create application</b><small>Start a business assessment</small></span><ChevronRight/></button><button className="quick" onClick={()=>go('Insights')}><ChartNoAxesCombined/><span className="grow"><b>Portfolio insights</b><small>Explore performance and risk</small></span><ChevronRight/></button></section></div></div><section className="panel chartpanel"><div className="sectiontop"><div><h2>Business portfolio</h2><p>Application activity over the last six months</p></div><span className="muted">Demo data</span></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend}><defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3478e5" stopOpacity={.2}/><stop offset="100%" stopColor="#3478e5" stopOpacity={0}/></linearGradient></defs><CartesianGrid stroke="#edf0f4" vertical={false}/><XAxis dataKey="m" axisLine={false} tickLine={false}/><YAxis axisLine={false} tickLine={false} tickFormatter={v=>'₹'+v+'L'}/><Tooltip/><Area dataKey="v" stroke="#3478e5" fill="url(#fill)" strokeWidth={2.5}/></AreaChart></ResponsiveContainer></div></section></>;
- case 'Applications':return <><Head title="Applications" desc="Search, organize and review business loan applications." action="New application" onAction={()=>go('New application')}/><section className="panel tablepanel"><div className="toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search business or application ID" value={query} onChange={e=>setQuery(e.target.value)}/></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option>All statuses</option>{['Under review','Evaluation completed','Pending documents','Needs attention','Approved recommendation'].map(x=><option>{x}</option>)}</select><button className="secondary" onClick={()=>{setQuery('');setFilter('All statuses')}}><Filter size={15}/>Reset</button></div><div className="overflow"><table><thead><tr><th>BUSINESS</th><th>APPLICATION ID</th><th>REQUESTED</th><th>SCORE</th><th>STATUS</th><th>UPDATED</th><th/></tr></thead><tbody>{shown.map(a=><tr onClick={()=>open(a)} key={a.id}><td><b>{a.name}</b><small>{a.sector}</small></td><td>{a.id}</td><td>{a.amount}</td><td><b>{a.score||'—'}</b></td><td><Status v={a.status}/></td><td>{a.updated}</td><td><ChevronRight size={16}/></td></tr>)}</tbody></table>{!shown.length&&<div className="empty">No matching applications found.</div>}</div><div className="tablefoot">Showing {shown.length} applications <span>Synthetic demonstration data</span></div></section></>;
- case 'New application':return <><Head title="New business application" desc="A simple guided process. Save your progress at any step."/><div className="formlayout"><section className="panel formpanel"><div className="steps">{['Business','Founder','Financials','Loan request','Documents','Review'].map((s,i)=><button className={step===i+1?'current':step>i+1?'done':''} onClick={()=>setStep(i+1)}><i>{step>i+1?'✓':i+1}</i><small>{s}</small></button>)}</div><label className="eyebrow">STEP {step} OF 6</label><h2>{['Business details','Founder profile','Financial information','Loan requirements','Supporting documents','Review application'][step-1]}</h2><p className="muted">Share the information needed for a structured business assessment.</p>{step===1&&<div className="fields"><Field label="Business name" value={name} set={setName} placeholder="e.g. Ravi's Grocery Store"/><label>Business sector<select value={sector} onChange={e=>setSector(e.target.value)}><option>Retail</option><option>Manufacturing</option><option>Food & Beverage</option><option>Healthcare</option><option>Technology</option><option>Services</option></select></label><Field label="Business location" placeholder="City, state"/><Field label="Years in operation" placeholder="e.g. 4 years"/></div>}{step===2&&<div className="fields"><Field label="Founder full name" placeholder="Full legal name"/><Field label="Years of experience" placeholder="e.g. 7"/><Field label="Relevant domain experience" placeholder="Describe relevant experience"/></div>}{step===3&&<div className="fields two"><Field label="Monthly revenue (₹)" placeholder="400000"/><Field label="Average monthly operating cash (₹)" placeholder="150000"/><Field label="Monthly operating expenses (₹)" placeholder="180000"/><Field label="Existing monthly debt (₹)" placeholder="25000"/></div>}{step===4&&<div className="fields"><Field label="Requested loan amount (₹)" value={amount} set={setAmount}/><Field label="Loan purpose" placeholder="e.g. Inventory expansion"/><Field label="Preferred repayment period" placeholder="e.g. 36 months"/></div>}{step===5&&<div className="upload"><CloudUpload size={32}/><b>Drop files here or browse</b><small>Bank statements, GST filings, business registration · PDF, XLSX, CSV</small><input type="file" multiple/></div>}{step===6&&<div className="review"><p>Business name <b>{name||'Not provided'}</b></p><p>Sector <b>{sector}</b></p><p>Requested amount <b>₹{Number(amount||0).toLocaleString('en-IN')}</b></p><div className="notice">This prototype saves a synthetic application record. No external banking or credit data is accessed.</div></div>}<div className="formactions"><button className="secondary" disabled={step===1} onClick={()=>setStep(step-1)}>Back</button><button className="primary" onClick={()=>step===6?add():setStep(step+1)}>{step===6?'Save application':'Continue'} <ArrowRight size={15}/></button></div></section><aside className="panel sideinfo"><Sparkles/><h3>What happens next?</h3><p>CrediPulse AI organizes authorized business signals for a structured assessment.</p><ul><li>Validate submitted information</li><li>Review financial signals</li><li>Generate potential assessment</li><li>Explain the recommendation</li></ul><div className="notice"><LockKeyhole size={15}/> Prototype uses synthetic data.</div></aside></div></>;
- case 'Data ingestion':return <><Head title="Data ingestion & validation" desc="Review the business signals available for this assessment."/><div className="columns"><section className="panel"><h2>Data sources</h2><p className="muted">Production connections require user consent and secure authorization.</p>{[['Bank statements','Cash inflows, outflows and balances','Sample data loaded'],['GST filings','Reported turnover and filing consistency','Not connected'],['Credit bureau','Credit history and obligations','Not connected'],['Digital revenue','UPI, POS and transaction signals','Sample data loaded']].map(x=><div className="source"><span className="fileicon"><Landmark/></span><span className="grow"><b>{x[0]}</b><small>{x[1]}</small></span><Status v={x[2]}/><button className="secondary" onClick={()=>go('AI evaluation')}>View</button></div>)}</section><section className="panel"><h2>Validation summary</h2><div className="big-number">2 <small>/ 4</small></div><p className="muted">Sources available in this demo</p><div className="progress"><i style={{width:'50%'}}/></div><p>✓ Format validation passed</p><p>✓ Required fields passed</p><p>! Source authorization demo only</p><button className="primary full" onClick={()=>go('AI evaluation')}>Continue to evaluation</button></section></div></>;
- case 'AI evaluation':return <><Head title="Business evaluation" desc={`AI-assisted assessment for ${selected.name}.`} action="View AI explanation" onAction={()=>go('Explainable AI')}/><div className="evalgrid"><section className="panel scorepanel"><label className="eyebrow">BUSINESS POTENTIAL SCORE</label><div className="scorecircle"><b>{selected.score||75.5}</b><small>out of 100</small></div><Status v={selected.risk+' risk'}/><p className="muted">Illustrative score using synthetic profile data.</p></section><section className="panel"><div className="sectiontop"><div><h2>Multi-factor assessment</h2><p>Four dimensions · Proposed model weights</p></div><button className="link" onClick={()=>go('Explainable AI')}>Scoring details <ArrowRight size={14}/></button></div>{[['Business growth',80,35],['Cash flow health',70,30],['Founder profile',90,20],['Market resilience',60,15]].map(x=><div className="factor"><div><b>{x[0]}</b><small>{x[2]}% weight</small><strong>{x[1]}</strong></div><div className="bar"><i style={{width:x[1]+'%'}}/></div></div>)}</section></div><div className="columns"><section className="panel"><h2>Business signal profile</h2><div className="radar"><ResponsiveContainer width="100%" height="100%"><RadarChart data={radar}><PolarGrid/><PolarAngleAxis dataKey="subject"/><Radar dataKey="score" stroke="#3478e5" fill="#3478e5" fillOpacity={.18}/><Tooltip/></RadarChart></ResponsiveContainer></div></section><section className="panel"><h2>Assessment summary</h2>{[['Positive growth momentum','Recent revenue trend is improving.'],['Operating cash available','Sample cash flow indicates coverage capacity.'],['Cash flow volatility','Review weekly inflow consistency.']].map((x,i)=><div className="summary"><CheckCircle2 size={17}/><span><b>{x[0]}</b><small>{x[1]}</small></span></div>)}<button className="secondary full" onClick={()=>go('Loan decision')}>View loan recommendation <ArrowRight size={15}/></button></section></div></>;
- case 'Growth forecast':return <><Head title="Growth forecast" desc="Explore the projected business trajectory over the next 24 months."/><div className="metrics three"><Metric label="Projected revenue (12M)" value="₹52.8L" delta="+18.4% scenario" icon={TrendingUp}/><Metric label="Cash flow outlook" value="Stable" delta="Sample assumptions" icon={Wallet}/><Metric label="Forecast horizon" value="24 months" delta="Illustrative projection" icon={Clock3}/></div><section className="panel"><h2>Revenue trajectory</h2><p className="muted">Historical and illustrative projected monthly revenue.</p><div className="chart tall"><ResponsiveContainer width="100%" height="100%"><LineChart data={[...trend,{m:'Jan',v:4.2},{m:'Feb',v:4.4},{m:'Mar',v:4.7},{m:'Apr',v:4.9},{m:'May',v:5.2},{m:'Jun',v:5.5}]}><CartesianGrid stroke="#edf0f4" vertical={false}/><XAxis dataKey="m"/><YAxis/><Tooltip/><Line dataKey="v" stroke="#3478e5" strokeWidth={2.5}/></LineChart></ResponsiveContainer></div><div className="notice"><Sparkles size={16}/> Scenario estimates are not guarantees of future performance.</div></section></>;
- case 'Explainable AI':return <><Head title="Why this assessment?" desc="Understand how individual business factors influence the illustrative model output."/><div className="columns"><section className="panel"><label className="eyebrow">MODEL OUTPUT · DEMO</label><div className="big-number">75.5<small>/100</small></div><Status v="Moderate potential"/><p className="muted">Illustrative prediction based on synthetic input data.</p><hr/><p>Baseline score <b>65.0</b> → Final score <b>75.5</b></p></section><section className="panel"><h2>Feature contributions</h2><p className="muted">SHAP-style illustrative contribution view.</p>{factors.map(f=><div className="contribution"><div><b>{f[0]}</b><strong className={f[2]}>{f[1]>0?'+':''}{f[1].toFixed(2)}</strong></div><div className="bar"><i className={f[2]} style={{width:(Math.abs(f[1])/.2*100)+'%'}}/></div><small>{f[3]}</small></div>)}</section></div><section className="panel"><h2>What influenced the result?</h2><div className="columns"><div className="notice positive"><b>Strengths</b><p>Revenue velocity, founder experience and repayment discipline contribute positively.</p></div><div className="notice warning"><b>Areas to review</b><p>Cash flow volatility and seasonal sector concentration require monitoring.</p></div></div><p className="muted">SHAP explanations describe model contributions; they do not prove causation or replace human review.</p></section></>;
- case 'Loan decision':return <><Head title="Loan recommendation" desc={`Review the proposed assessment outcome for ${selected.name}.`}/><section className="decision"><div><label className="eyebrow">PROPOSED OUTCOME · DEMO DATA</label><h2>Milestone tranche recommendation</h2><p>Potential score 75.5 falls within the illustrative 50–79 tier.</p></div><b>75.5 <small>Potential score</small></b></section><div className="metrics three"><Metric label="Requested amount" value={selected.amount} delta="Applicant request" icon={Wallet}/><Metric label="Illustrative first tranche" value="₹7,00,000" delta="70% of request" icon={Landmark}/><Metric label="Milestone amount" value="₹3,00,000" delta="Subject to review" icon={Gauge}/></div><div className="columns"><section className="panel"><h2>Decision rationale</h2><p>✓ Growth score is positive</p><p>! Cash flow needs monitoring</p><p>✓ Founder profile is strong</p><button className="link" onClick={()=>go('Explainable AI')}>Review explanations <ArrowRight size={14}/></button></section><section className="panel"><h2>Human review</h2><p className="muted">A qualified lender must verify source data, affordability, policy eligibility and applicable regulations before a real credit decision.</p><textarea placeholder="Add reviewer observations..."/><button className="primary full" onClick={()=>notify('Demo review note saved')}>Save review note</button></section></div></>;
- case 'Lender workspace':return <><Head title="Lender workspace" desc="A focused view of applications that need a lending team's attention."/><div className="metrics"><Metric label="Open applications" value="05" delta="Across all statuses" icon={ClipboardList}/><Metric label="Pending review" value="04" delta="2 newly submitted" icon={Clock3}/><Metric label="Low-risk profiles" value="08" delta="+2 this month" icon={ShieldCheck}/><Metric label="Manual review queue" value="03" delta="Requires verification" icon={Eye}/></div><section className="panel tablepanel"><div className="sectiontop"><h2>Priority review queue</h2><button className="link" onClick={()=>go('Applications')}>All applications <ArrowRight size={14}/></button></div><div className="overflow"><table><thead><tr><th>BUSINESS</th><th>REQUESTED</th><th>SCORE</th><th>RISK</th><th>STATUS</th><th/></tr></thead><tbody>{apps.map(a=><tr onClick={()=>open(a)}><td><b>{a.name}</b><small>{a.id}</small></td><td>{a.amount}</td><td>{a.score||'—'}</td><td><Status v={a.risk}/></td><td><Status v={a.status}/></td><td><ChevronRight/></td></tr>)}</tbody></table></div></section></>;
- case 'Insights':return <><Head title="Insights" desc="A concise view of business performance and portfolio health."/><div className="metrics"><Metric label="Average potential score" value="72.4" delta="+4.8 points" icon={Gauge}/><Metric label="Revenue growth trend" value="+18.4%" delta="Illustrative sample" icon={TrendingUp}/><Metric label="Low-risk applications" value="62%" delta="+6% vs prior period" icon={ShieldCheck}/><Metric label="Review completion" value="86%" delta="+9% this month" icon={CheckCircle2}/></div><div className="columns"><section className="panel"><h2>Revenue momentum</h2><div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trend}><CartesianGrid stroke="#edf0f4" vertical={false}/><XAxis dataKey="m"/><YAxis/><Tooltip/><Area dataKey="v" stroke="#3478e5" fill="#3478e5" fillOpacity={.12}/></AreaChart></ResponsiveContainer></div></section><section className="panel"><h2>Risk distribution</h2><div className="pie"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={[{name:'Low',value:62},{name:'Moderate',value:28},{name:'High',value:10}]} dataKey="value" innerRadius={55} outerRadius={82}><Cell fill="#249b6b"/><Cell fill="#e5a72f"/><Cell fill="#df625b"/></Pie><Tooltip/></PieChart></ResponsiveContainer></div><p>Low 62% · Moderate 28% · High 10%</p></section></div></>;
- case 'Reports':return <><Head title="Reports & audit history" desc="Find assessment outputs and review activity in one place."/><section className="panel">{[['Ravi Grocery — Business assessment','Assessment report','Dec 6, 2026'],['FreshMart — AI explanation report','AI explanation','Dec 5, 2026'],['Portfolio decision audit — December','Audit history','Dec 4, 2026'],['GreenBasket — Application summary','Application summary','Dec 4, 2026']].map(x=><div className="report"><FileText/><span className="grow"><b>{x[0]}</b><small>{x[1]} · {x[2]}</small></span><button className="secondary" onClick={()=>notify('Demo report prepared') }><Download size={15}/>Export</button></div>)}</section></>;
- case 'Settings':return <><Head title="Settings" desc="Manage workspace preferences and demo profile."/><section className="panel settings"><h2>Profile & workspace</h2><p>Mahathi M · Project administrator</p><label>Workspace role<select value={role} onChange={e=>setRole(e.target.value)}><option>Lender</option><option>Applicant</option></select></label><p className="notice"><LockKeyhole size={15}/> Prototype profile. Authentication is not connected.</p></section></>;
- }
- };
- return <div className="shell"><aside className={'sidebar '+(mobile?'show':'')}><div className="brandrow"><Brand/><button className="mobileclose" onClick={()=>setMobile(false)}><X/></button></div><button className="workspace" onClick={()=>setRole(role==='Lender'?'Applicant':'Lender')}><span><Landmark/></span><div><b>{role} workspace</b><small>CrediPulse organization</small></div>⌄</button><nav>{groups.map(g=><div className="navgroup"><label>{g.label}</label>{g.items.map(([n,I])=><button className={page===n?'active':''} onClick={()=>go(n as P)}><I size={17}/>{n}{n==='Applications'&&<em>{apps.length}</em>}</button>)}</div>)}<div className="navgroup bottomnav"><button className={page==='Settings'?'active':''} onClick={()=>go('Settings')}><Settings size={17}/>Settings</button><button onClick={()=>notify('Help center coming soon')}><span>?</span>Help & support</button></div></nav><div className="user"><span>MM</span><div><b>Mahathi M</b><small>Project administrator</small></div>···</div></aside>{mobile&&<div className="scrim" onClick={()=>setMobile(false)}/>}<main className="main"><header className="topbar"><button className="hamb" onClick={()=>setMobile(true)}><Menu/></button><div className="crumb">Workspace <ChevronRight size={13}/> <b>{page}</b></div><div className="topright"><div className="topsearch"><Search size={15}/><input placeholder="Search applications..." value={query} onChange={e=>{setQuery(e.target.value);setPage('Applications')}}/></div><button className="bell" onClick={()=>notify('You are all caught up')}><Bell size={18}/><i/></button><span className="topavatar">MM</span></div></header><div className="content">{pageView()}</div><footer>© 2026 CrediPulse AI <span><i/> Demo environment · Synthetic data</span><span>Privacy · Security · Help</span></footer></main>{toast&&<div className="toast"><CheckCircle2 size={17}/>{toast}</div>}</div>
+const STORAGE_KEY = 'credpulse_ai_state_v2';
+
+const NAV_GROUPS: {
+  label: string;
+  items: { id: NavPage; icon: React.ComponentType<{ size?: number | string }> }[];
+}[] = [
+  {
+    label: 'WORKSPACE',
+    items: [
+      { id: 'Home', icon: LayoutDashboard },
+      { id: 'Applications', icon: ClipboardList },
+      { id: 'New Application', icon: Plus },
+    ],
+  },
+  {
+    label: 'INTELLIGENCE',
+    items: [
+      { id: 'AI Evaluation', icon: BrainCircuit },
+      { id: 'Financial Analysis', icon: LineChart },
+      { id: 'Growth Forecast', icon: TrendingUp },
+      { id: 'Loan Stress Testing', icon: FlaskConical },
+      { id: 'Explainable AI', icon: Activity },
+    ],
+  },
+  {
+    label: 'RISK & DECISIONS',
+    items: [
+      { id: 'Loan Decisions', icon: ShieldCheck },
+      { id: 'Risk Monitoring', icon: BellRing },
+      { id: 'Audit Trail', icon: History },
+    ],
+  },
+  {
+    label: 'MANAGE',
+    items: [
+      { id: 'Lender Workspace', icon: Building2 },
+      { id: 'Portfolio Insights', icon: ChartNoAxesCombined },
+      { id: 'Reports', icon: Folder },
+      { id: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const DOSSIER_PAGES: NavPage[] = [
+  'AI Evaluation',
+  'Financial Analysis',
+  'Growth Forecast',
+  'Loan Stress Testing',
+  'Explainable AI',
+  'Loan Decisions',
+];
+
+export default function App() {
+  const [page, setPage] = useState<NavPage>('Home');
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const [apps, setApps] = useState<LoanApplication[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.apps) && parsed.apps.length) return parsed.apps;
+      }
+    } catch {
+      /* fallback to seed */
+    }
+    return SEED_APPLICATIONS;
+  });
+
+  const [activeLoans, setActiveLoans] = useState<ActiveLoanRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.activeLoans)) return parsed.activeLoans;
+      }
+    } catch {
+      /* fallback to seed */
+    }
+    return SEED_ACTIVE_LOANS;
+  });
+
+  const [alerts, setAlerts] = useState<EarlyWarningAlert[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.alerts)) return parsed.alerts;
+      }
+    } catch {
+      /* fallback to seed */
+    }
+    return SEED_ALERTS;
+  });
+
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.auditLogs)) return parsed.auditLogs;
+      }
+    } catch {
+      /* fallback to seed */
+    }
+    return SEED_AUDIT_LOGS;
+  });
+
+  const [selectedAppId, setSelectedAppId] = useState<string>(apps[0]?.id || SEED_APPLICATIONS[0].id);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('All statuses');
+  const [role, setRole] = useState('Senior Underwriter (Lender)');
+  const [reviewerName, setReviewerName] = useState('Mahathi M');
+  const [toast, setToast] = useState('');
+
+  const [evidenceState, setEvidenceState] = useState<{
+    doc: UploadedDocument | null;
+    title: string;
+    body: string;
+  }>({ doc: null, title: '', body: '' });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ apps, activeLoans, alerts, auditLogs })
+      );
+    } catch {
+      /* ignore quota */
+    }
+  }, [apps, activeLoans, alerts, auditLogs]);
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(''), 2800);
+  };
+
+  const assessmentsById = useMemo<Record<string, ComputedAssessment>>(() => {
+    const map: Record<string, ComputedAssessment> = {};
+    apps.forEach((a) => {
+      map[a.id] = assessApplication(a);
+    });
+    return map;
+  }, [apps]);
+
+  const selectedApp = useMemo(
+    () => apps.find((a) => a.id === selectedAppId) || apps[0],
+    [apps, selectedAppId]
+  );
+
+  const selectedAssessment = assessmentsById[selectedApp.id];
+
+  const navigate = (nextPage: NavPage) => {
+    setPage(nextPage);
+    setMobileOpen(false);
+  };
+
+  const openApp = (app: LoanApplication, targetPage: NavPage = 'AI Evaluation') => {
+    setSelectedAppId(app.id);
+    navigate(targetPage);
+  };
+
+  const inspectEvidence = (docType: DocType, title: string, body: string) => {
+    const found =
+      selectedApp.documents.find((d) => d.type === docType) || selectedApp.documents[0];
+    setEvidenceState({ doc: found, title, body });
+  };
+
+  const handleCreateApplication = (newApp: LoanApplication) => {
+    const assessment = assessApplication(newApp);
+    setApps((prev) => [newApp, ...prev]);
+    setSelectedAppId(newApp.id);
+
+    const newLog: AuditLogEntry = {
+      id: `AUD-${Math.floor(4100 + Math.random() * 800)}`,
+      timestamp: new Date().toLocaleString('en-IN', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      applicationId: newApp.id,
+      businessName: newApp.name,
+      actor: `${reviewerName} (${role})`,
+      action: 'Application Created & OCR Analysed',
+      documentsAnalyzed: newApp.documents
+        .filter((d) => d.status !== 'Missing')
+        .map((d) => d.fileName),
+      aiRecommendation: assessment.recommendation,
+      aiScore: assessment.potentialScore,
+      topDrivers: assessment.contributions
+        .slice(0, 2)
+        .map((c) => `${c.factor} (${c.pointsImpact >= 0 ? '+' : ''}${c.pointsImpact})`),
+      humanDecision: 'Awaiting Review',
+      notes: `Completeness ${assessment.completenessPct}%. ${assessment.missingDocs.length} missing document(s).`,
+    };
+    setAuditLogs((prev) => [newLog, ...prev]);
+    notify(`Application ${newApp.id} saved — opening AI Financial Analysis`);
+    navigate('Financial Analysis');
+  };
+
+  const handleCommitDecision = (appId: string, decision: HumanDecisionRecord) => {
+    const target = apps.find((a) => a.id === appId);
+    if (!target) return;
+    const assessment = assessmentsById[appId];
+
+    const nextStatus =
+      decision.outcome === 'Approved' || decision.outcome === 'Approved with Conditions'
+        ? 'Approved'
+        : decision.outcome === 'Rejected'
+        ? 'Rejected'
+        : 'Under review';
+
+    setApps((prev) =>
+      prev.map((a) =>
+        a.id === appId
+          ? {
+              ...a,
+              status: nextStatus,
+              updated: 'Just now',
+              workflowStage:
+                nextStatus === 'Approved' ? 'Monitoring' : 'Human Review',
+              humanDecision: decision,
+            }
+          : a
+      )
+    );
+
+    if (nextStatus === 'Approved') {
+      setActiveLoans((prev) => {
+        if (prev.some((l) => l.applicationId === appId)) return prev;
+        const newLoan: ActiveLoanRecord = {
+          loanId: `LN-2026-${Math.floor(900 + Math.random() * 99)}`,
+          applicationId: appId,
+          businessName: target.name,
+          sector: target.sector,
+          disbursedAmount: decision.approvedAmount,
+          outstandingPrincipal: decision.approvedAmount,
+          monthlyEmi: Math.round(
+            (decision.approvedAmount * (decision.approvedRatePct / 1200)) /
+              (1 - Math.pow(1 + decision.approvedRatePct / 1200, -decision.approvedTenureMonths))
+          ),
+          tenureMonths: decision.approvedTenureMonths,
+          monthsPaid: 0,
+          interestRatePct: decision.approvedRatePct,
+          dpd: 0,
+          potentialScore: assessment.potentialScore,
+          riskTier: assessment.riskTier,
+          revenueTrendPct: assessment.revenueGrowthPct,
+          liquidityBufferMonths: Number(
+            (
+              target.ledger.cashAndBankBalance /
+              Math.max(1, assessment.proposedMonthlyEmi)
+            ).toFixed(1)
+          ),
+          repaymentStatus: 'On Track',
+        };
+        return [newLoan, ...prev];
+      });
+    }
+
+    const logEntry: AuditLogEntry = {
+      id: `AUD-${Math.floor(4100 + Math.random() * 900)}`,
+      timestamp: decision.decidedAt,
+      applicationId: target.id,
+      businessName: target.name,
+      actor: decision.decidedBy,
+      action: `Final Human Decision: ${decision.outcome}`,
+      documentsAnalyzed: target.documents
+        .filter((d) => d.status !== 'Missing')
+        .map((d) => d.fileName),
+      aiRecommendation: assessment.recommendation,
+      aiScore: assessment.potentialScore,
+      topDrivers: assessment.contributions
+        .slice(0, 2)
+        .map((c) => `${c.factor} (${c.pointsImpact >= 0 ? '+' : ''}${c.pointsImpact})`),
+      humanDecision:
+        decision.outcome === 'Rejected'
+          ? 'Rejected'
+          : `${decision.outcome} (${formatINR(decision.approvedAmount)} @ ${decision.approvedRatePct}% / ${decision.approvedTenureMonths}M)`,
+      notes: decision.rationale,
+    };
+
+    setAuditLogs((prev) => [logEntry, ...prev]);
+    notify(`Decision recorded & logged to Audit Trail for ${target.name}`);
+  };
+
+  const handleAcknowledgeAlert = (alertId: string) => {
+    const targetAlert = alerts.find((a) => a.id === alertId);
+    setAlerts((prev) =>
+      prev.map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a))
+    );
+    if (targetAlert) {
+      setAuditLogs((prev) => [
+        {
+          id: `AUD-${Math.floor(4100 + Math.random() * 900)}`,
+          timestamp: 'Just now',
+          applicationId: targetAlert.loanId,
+          businessName: targetAlert.businessName,
+          actor: reviewerName,
+          action: `Early Warning Acknowledged (${targetAlert.category})`,
+          documentsAnalyzed: ['Monthly Telemetry Refresh'],
+          aiRecommendation: targetAlert.severity,
+          aiScore: 0,
+          topDrivers: [targetAlert.metricTrigger],
+          humanDecision: 'Monitoring Action Assigned',
+          notes: targetAlert.recommendation,
+        },
+        ...prev,
+      ]);
+      notify(`Acknowledged ${targetAlert.category} alert for ${targetAlert.businessName}`);
+    }
+  };
+
+  const handleSimulateRiskPulse = () => {
+    const candidate = activeLoans.find((l) => l.repaymentStatus === 'On Track') || activeLoans[0];
+    if (!candidate) return;
+    const newAlert: EarlyWarningAlert = {
+      id: `ALT-${Math.floor(920 + Math.random() * 75)}`,
+      loanId: candidate.loanId,
+      businessName: candidate.businessName,
+      category: 'Irregular Cash Flow',
+      severity: 'Warning',
+      detectedAt: 'Just now',
+      metricTrigger: 'Weekly UPI inflow variance increased +28% vs 90-day moving average',
+      recommendation: 'Verify seasonal stock cycle and confirm upcoming EMI NACH balance.',
+      acknowledged: false,
+    };
+    setAlerts((prev) => [newAlert, ...prev]);
+    setActiveLoans((prev) =>
+      prev.map((l) =>
+        l.loanId === candidate.loanId
+          ? { ...l, repaymentStatus: 'Watchlist', liquidityBufferMonths: Math.max(1.1, l.liquidityBufferMonths - 0.8) }
+          : l
+      )
+    );
+    notify(`Risk pulse detected new cash-flow variance on ${candidate.businessName}`);
+  };
+
+  const handleDownloadMemo = (app: LoanApplication, assessment: ComputedAssessment) => {
+    exportCreditMemoPdf(app, assessment);
+    notify(`Downloaded PDF Credit Memo for ${app.name}`);
+  };
+
+  const handleExportAudit = () => {
+    exportAuditTrailPdf(auditLogs);
+    notify('Exported Decision Audit Trail PDF');
+  };
+
+  const handleExportPortfolio = () => {
+    exportPortfolioReportPdf(apps, activeLoans, alerts, assessmentsById);
+    notify('Exported Portfolio Intelligence & Risk PDF');
+  };
+
+  const handleResetDemo = () => {
+    localStorage.removeItem(STORAGE_KEY);
+    setApps(SEED_APPLICATIONS);
+    setActiveLoans(SEED_ACTIVE_LOANS);
+    setAlerts(SEED_ALERTS);
+    setAuditLogs(SEED_AUDIT_LOGS);
+    setSelectedAppId(SEED_APPLICATIONS[0].id);
+    notify('Reset workspace to clean synthetic MSME dataset');
+  };
+
+  const unackedAlerts = alerts.filter((a) => !a.acknowledged).length;
+
+  const renderPage = () => {
+    switch (page) {
+      case 'Home':
+        return (
+          <HomePage
+            apps={apps}
+            activeLoans={activeLoans}
+            alerts={alerts}
+            assessmentsById={assessmentsById}
+            reviewerName={reviewerName}
+            onOpenApp={openApp}
+            onNavigate={navigate}
+          />
+        );
+      case 'Applications':
+        return (
+          <ApplicationsPage
+            apps={apps}
+            assessmentsById={assessmentsById}
+            query={query}
+            setQuery={setQuery}
+            filter={filter}
+            setFilter={setFilter}
+            onOpenApp={openApp}
+            onNavigate={navigate}
+          />
+        );
+      case 'New Application':
+        return (
+          <NewApplicationPage
+            onCreateApplication={handleCreateApplication}
+            notify={notify}
+          />
+        );
+      case 'AI Evaluation':
+        return (
+          <AIEvaluationPage
+            app={selectedApp}
+            assessment={selectedAssessment}
+            onNavigate={navigate}
+          />
+        );
+      case 'Financial Analysis':
+        return (
+          <FinancialAnalysisPage
+            app={selectedApp}
+            assessment={selectedAssessment}
+            onInspectEvidence={inspectEvidence}
+            onNavigate={navigate}
+          />
+        );
+      case 'Growth Forecast':
+        return (
+          <GrowthForecastPage
+            app={selectedApp}
+            assessment={selectedAssessment}
+            onNavigate={navigate}
+          />
+        );
+      case 'Loan Stress Testing':
+        return (
+          <LoanStressTestingPage
+            app={selectedApp}
+            assessment={selectedAssessment}
+            onNavigate={navigate}
+          />
+        );
+      case 'Explainable AI':
+        return (
+          <ExplainableAIPage
+            app={selectedApp}
+            assessment={selectedAssessment}
+            onInspectEvidence={inspectEvidence}
+            onNavigate={navigate}
+          />
+        );
+      case 'Loan Decisions':
+        return (
+          <LoanDecisionsPage
+            app={selectedApp}
+            assessment={selectedAssessment}
+            reviewerName={reviewerName}
+            onCommitDecision={handleCommitDecision}
+            onNavigate={navigate}
+          />
+        );
+      case 'Risk Monitoring':
+        return (
+          <RiskMonitoringPage
+            activeLoans={activeLoans}
+            alerts={alerts}
+            onAcknowledgeAlert={handleAcknowledgeAlert}
+            onSimulateRiskPulse={handleSimulateRiskPulse}
+          />
+        );
+      case 'Audit Trail':
+        return <AuditTrailPage logs={auditLogs} onExportAudit={handleExportAudit} />;
+      case 'Lender Workspace':
+        return (
+          <LenderWorkspacePage
+            apps={apps}
+            assessmentsById={assessmentsById}
+            onOpenApp={openApp}
+          />
+        );
+      case 'Portfolio Insights':
+        return (
+          <PortfolioInsightsPage
+            apps={apps}
+            activeLoans={activeLoans}
+            assessmentsById={assessmentsById}
+          />
+        );
+      case 'Reports':
+        return (
+          <ReportsPage
+            apps={apps}
+            selectedApp={selectedApp}
+            assessmentsById={assessmentsById}
+            onSelectApp={(id) => setSelectedAppId(id)}
+            onDownloadMemo={handleDownloadMemo}
+            onExportAudit={handleExportAudit}
+            onExportPortfolio={handleExportPortfolio}
+          />
+        );
+      case 'Settings':
+        return (
+          <SettingsPage
+            role={role}
+            setRole={setRole}
+            reviewerName={reviewerName}
+            setReviewerName={setReviewerName}
+            onResetDemo={handleResetDemo}
+          />
+        );
+    }
+  };
+
+  return (
+    <div className="shell">
+      <aside className={`sidebar ${mobileOpen ? 'show' : ''}`} aria-label="Sidebar navigation">
+        <div className="brandrow">
+          <BrandLogo />
+          <button
+            type="button"
+            className="mobileclose"
+            aria-label="Close menu"
+            onClick={() => setMobileOpen(false)}
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="workspace"
+          onClick={() => navigate('Settings')}
+        >
+          <span>
+            <Landmark size={16} />
+          </span>
+          <div>
+            <b>{role}</b>
+            <small>CredPulse AI Underwriting</small>
+          </div>
+          <ChevronRight size={14} />
+        </button>
+
+        <nav aria-label="Primary">
+          {NAV_GROUPS.map((group) => (
+            <div className="navgroup" key={group.label}>
+              <label>{group.label}</label>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={page === item.id ? 'active' : ''}
+                    onClick={() => navigate(item.id)}
+                  >
+                    <Icon size={16} />
+                    <span>{item.id}</span>
+                    {item.id === 'Applications' && <em>{apps.length}</em>}
+                    {item.id === 'Risk Monitoring' && unackedAlerts > 0 && (
+                      <em className="alertbadge">{unackedAlerts}</em>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        <div className="user">
+          <span>
+            {reviewerName
+              .split(' ')
+              .map((w) => w[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()}
+          </span>
+          <div>
+            <b>{reviewerName}</b>
+            <small>{role}</small>
+          </div>
+        </div>
+      </aside>
+
+      {mobileOpen && (
+        <div
+          className="scrim"
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      <div className="main">
+        <header className="topbar">
+          <button
+            type="button"
+            className="hamb"
+            aria-label="Open navigation menu"
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu size={19} />
+          </button>
+
+          <div className="crumb">
+            <span>CredPulse AI</span>
+            <ChevronRight size={13} aria-hidden="true" />
+            <b>{page}</b>
+          </div>
+
+          <div className="topright">
+            <div className="topsearch">
+              <Search size={14} aria-hidden="true" />
+              <input
+                aria-label="Search applications"
+                placeholder="Search applications..."
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (page !== 'Applications') setPage('Applications');
+                }}
+              />
+            </div>
+
+            <button
+              type="button"
+              className="bell"
+              aria-label={`Risk notifications (${unackedAlerts} unread)`}
+              onClick={() => navigate('Risk Monitoring')}
+            >
+              <Bell size={18} />
+              {unackedAlerts > 0 && <i aria-hidden="true" />}
+            </button>
+
+            <span className="topavatar" title={reviewerName}>
+              {reviewerName
+                .split(' ')
+                .map((w) => w[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase()}
+            </span>
+          </div>
+        </header>
+
+        <main className="content">
+          {DOSSIER_PAGES.includes(page) && (
+            <ActiveBusinessBar
+              apps={apps}
+              selected={selectedApp}
+              assessment={selectedAssessment}
+              currentPage={page}
+              onSelectApp={(id) => setSelectedAppId(id)}
+              onNavigate={navigate}
+            />
+          )}
+          {renderPage()}
+        </main>
+
+        <footer>
+          <span>© 2026 CredPulse AI · Risk & Underwriting Intelligence</span>
+          <span>
+            <i aria-hidden="true" /> Live calculation engine · Synthetic MSME dataset
+          </span>
+          <span>Explainable AI · Audit Ready</span>
+        </footer>
+      </div>
+
+      <EvidenceDialog
+        doc={evidenceState.doc}
+        highlightTitle={evidenceState.title}
+        highlightBody={evidenceState.body}
+        onClose={() => setEvidenceState({ doc: null, title: '', body: '' })}
+      />
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
 }
-function Field({label,placeholder,value,set}:{label:string;placeholder?:string;value?:string;set?:(v:string)=>void}){return <label>{label}<input placeholder={placeholder} value={value} onChange={e=>set?.(e.target.value)}/></label>}

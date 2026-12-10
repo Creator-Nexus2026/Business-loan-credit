@@ -1,0 +1,5 @@
+dist/
+tsconfig.tsbuildinfo
+*.pdf
+.DS_Store
+node_modules/.vite/
